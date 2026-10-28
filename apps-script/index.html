@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>期中考座位查詢</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FFFFFF; --fg:#000000; --muted:#7A7A7A; --hair:#D9D9D9;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){ --bg:#000000; --fg:#FFFFFF; --muted:#8C8C8C; --hair:#333333; color-scheme:dark; }
+}
+:root[data-theme="dark"]{ --bg:#000000; --fg:#FFFFFF; --muted:#8C8C8C; --hair:#333333; color-scheme:dark; }
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-weight:400;font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+main{max-width:440px;margin:0 auto;padding:44px 22px 36px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 36px}
+h1{font-size:1.5rem;font-weight:700;letter-spacing:.06em;margin:0}
+.lang{font:inherit;font-size:.75rem;font-weight:500;letter-spacing:.08em;color:var(--fg);background:transparent;border:1px solid var(--fg);border-radius:0;padding:5px 10px;cursor:pointer;flex:none;margin-top:4px}
+.lang:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+html[lang=en] h1{letter-spacing:.01em;font-size:1.3rem;margin-top:3px}
+html[lang=en] .board{letter-spacing:.2em}
+.room small.pre{margin:0 6px 0 0}
+.field{display:block;margin-bottom:22px}
+.field span{display:block;font-size:.75rem;color:var(--muted);letter-spacing:.12em;margin-bottom:6px}
+.field input{width:100%;font:inherit;font-size:1.15rem;font-weight:400;color:var(--fg);background:transparent;
+  border:0;border-bottom:1px solid var(--fg);border-radius:0;padding:6px 0 8px;outline:none;-webkit-appearance:none}
+.field input::placeholder{color:var(--hair)}
+.field input:focus{border-bottom-width:2px;padding-bottom:7px}
+#id{letter-spacing:.14em;font-variant-numeric:tabular-nums}
+#f button{width:100%;font:inherit;font-size:1rem;font-weight:500;letter-spacing:.2em;color:var(--bg);background:var(--fg);
+  border:0;border-radius:0;padding:14px;margin-top:10px;cursor:pointer}
+#f button:disabled{opacity:.55;cursor:wait}
+#f button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+#out{margin-top:40px}
+.msg{border-left:2px solid var(--fg);padding:2px 0 2px 14px;font-size:.95rem}
+.msg ul{margin:8px 0 0;padding-left:1.1em}
+.who{font-size:.9rem;color:var(--muted);margin:0 0 10px}
+.who strong{color:var(--fg);font-weight:500}
+.big{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-top:1px solid var(--fg);padding-top:14px;margin-bottom:22px}
+.room{font-size:2.6rem;font-weight:300;line-height:1;letter-spacing:-.01em}
+.room small{font-size:.9rem;font-weight:400;letter-spacing:.1em;margin-left:4px}
+.seat{font-size:2.6rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.note{font-size:.8rem;color:var(--muted);margin:-10px 0 18px}
+.grid{display:grid;gap:6px}
+.b{display:flex;align-items:center;justify-content:center;height:30px;border:1px solid var(--fg);
+  font-size:.68rem;font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.b.empty{border:1px dashed var(--hair);color:transparent}
+.b.me{background:var(--fg);color:var(--bg);font-weight:700}
+.front{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;margin-top:10px}
+.door{border:1px solid var(--fg);font-size:.72rem;padding:3px 8px;letter-spacing:.1em}
+.board{background:var(--fg);color:var(--bg);text-align:center;font-size:.72rem;padding:4px 0;letter-spacing:.6em}
+.loc{font-size:.8rem;color:var(--muted);text-align:right;line-height:1.35}
+.big.seatrow{margin-top:34px}
+.lbl{font-size:.8rem;letter-spacing:.14em;color:var(--muted)}
+.campus{display:grid;grid-template-columns:1fr 58px 1fr;gap:10px;margin-bottom:4px}
+.bldg{display:flex;flex-direction:column;gap:10px}
+.bname{font-size:.68rem;letter-spacing:.24em;color:var(--muted);text-align:center;margin-bottom:-4px}
+html[lang=en] .bname{letter-spacing:.06em}
+.blk{display:grid;grid-template-columns:14px repeat(3,1fr);gap:3px}
+.bldg.r .blk{grid-template-columns:repeat(3,1fr) 14px}
+.fl{display:flex;align-items:center;justify-content:center;font-size:.5rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.fl.on{color:var(--fg);font-weight:700}
+.rm{height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--fg);
+  font-size:.72rem;font-weight:300;font-variant-numeric:tabular-nums}
+.rm.x{border-color:var(--hair);color:var(--muted);font-size:.5rem;letter-spacing:.02em}
+.rm.me{background:var(--fg);color:var(--bg);font-weight:700}
+.mid{display:flex;flex-direction:column;gap:8px;padding-top:21px}
+.mid div{border:1px solid var(--hair);color:var(--muted);font-size:.55rem;text-align:center;padding:4px 0;line-height:1.3}
+.mid .yard{flex:1}
+.mid .admin{border-color:var(--fg);color:var(--fg)}
+.tt{margin-top:44px}
+.tt h2{font-size:1rem;font-weight:700;letter-spacing:.06em;margin:0 0 4px}
+.tt .sub{font-size:.75rem;color:var(--muted);margin:0 0 14px}
+.tt table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.85rem}
+.tt th,.tt td{padding:9px 4px;text-align:center;vertical-align:middle}
+.tt thead th{font-weight:500;border-bottom:1px solid var(--fg);font-variant-numeric:tabular-nums}
+.tt thead th small{display:block;font-size:.7rem;font-weight:400;color:var(--muted);margin-top:1px}
+.tt th.t{width:74px}
+.tt td.t{text-align:left;font-size:.75rem;color:var(--muted);line-height:1.35;font-variant-numeric:tabular-nums}
+.tt td.t b{display:block;color:var(--fg);font-weight:500;font-size:.85rem}
+.tt tr.bell td{font-size:.72rem;color:var(--muted);border-top:1px solid var(--hair);padding:7px 4px}
+.tt tr.bell td:first-child{text-align:left;color:var(--fg);font-variant-numeric:tabular-nums}
+.tt tr.per td{border-top:1px solid var(--hair);font-size:.95rem;font-weight:500;line-height:1.5}
+.tt tr.per td.t{font-weight:400;font-size:.72rem}
+.tt tr.rule td{font-size:.7rem;color:var(--muted);padding:0 4px 10px;font-variant-numeric:tabular-nums}
+.tt tr.pm td{border-top:1px solid var(--fg);font-size:.8rem;letter-spacing:.1em;padding:10px 4px}
+.gate{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;
+  padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(24px + env(safe-area-inset-bottom,0px))}
+.gate[hidden]{display:none}
+.gate .box{width:100%;max-width:400px;border:1px solid var(--fg);padding:28px 22px 22px;position:relative}
+.gate .lang{position:absolute;top:12px;right:12px;margin:0}
+.gate h2{font-size:.75rem;font-weight:500;letter-spacing:.2em;color:var(--muted);margin:0 0 18px}
+html[lang=en] .gate h2{letter-spacing:.08em}
+.gate p{font-size:1.15rem;font-weight:500;line-height:1.6;margin:0 0 12px}
+.gate p.gnote{font-size:.78rem;font-weight:400;color:var(--muted);margin:0 0 24px}
+.agree{display:flex;align-items:center;gap:10px;font-size:.95rem;cursor:pointer;margin-bottom:18px;user-select:none}
+.agree input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border:1px solid var(--fg);border-radius:0;
+  background:transparent;display:grid;place-content:center;cursor:pointer;flex:none}
+.agree input::after{content:"";width:10px;height:5px;border-left:2px solid var(--bg);border-bottom:2px solid var(--bg);transform:rotate(-45deg) translate(1px,-1px)}
+.agree input:checked{background:var(--fg)}
+.agree input:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+.gate button.go{width:100%;font:inherit;font-size:1rem;font-weight:500;letter-spacing:.2em;color:var(--bg);background:var(--fg);
+  border:0;border-radius:0;padding:14px;cursor:pointer}
+.gate button.go:disabled{background:var(--hair);color:var(--muted);cursor:not-allowed}
+.gate button.go:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+footer{margin-top:auto;padding-top:48px;font-size:.75rem;color:var(--muted);text-align:center;letter-spacing:.04em}
+</style>
+</head>
+<body>
+<div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="g-h" aria-describedby="g-text">
+  <form class="box" id="g-form">
+    <button type="button" class="lang" id="g-lang">EN</button>
+    <h2 id="g-h">注意事項</h2>
+    <p id="g-text">僅供參考，正確座位請以行政大樓公告的座位表為準。</p>
+    <p class="gnote" id="g-note"></p>
+    <label class="agree"><input type="checkbox" id="g-agree"><span id="g-agree-t">同意</span></label>
+    <button type="submit" class="go" id="g-go" disabled>送出</button>
+  </form>
+</div>
+<main inert>
+  <header><h1 id="t-title">期中考座位查詢</h1><button type="button" class="lang" id="lang" aria-label="Switch to English">EN</button></header>
+  <form id="f" autocomplete="off" novalidate>
+    <label class="field"><span id="t-id">學號</span><input id="id" inputmode="numeric" maxlength="12" required></label>
+    <label class="field"><span id="t-name">姓名</span><input id="name" required></label>
+    <button type="submit" id="t-go">查詢</button>
+  </form>
+  <div id="out" aria-live="polite"></div>
+  <section class="tt" id="tt" aria-labelledby="tt-h"></section>
+  <footer id="t-foot">僅供參考，正確座位請以行政大樓公告的座位表為準。</footer>
+</main>
+<script>
+const EMPTY = {1:['0206'],33:['0206','0106'],34:['0206','0106','0205','0105'],35:['0205','0105','0104']};
+const dims = r => r <= 31 ? [6,6] : r <= 34 ? [5,6] : [5,5];
+const digits = s => s.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const out = document.getElementById('out');
+const T = {
+  zh: { title:'期中考座位查詢', id:'學號', name:'姓名', go:'查詢', toggle:'EN', toggleLabel:'Switch to English',
+        foot:'僅供參考，正確座位請以行政大樓公告的座位表為準。', room:'試場', door:'前門', board:'黑板', mine:'你的座位',
+        badId:'學號應為 9 位數字', noId:'查無此學號', shortName:'請輸入完整姓名', mismatch:'學號與姓名不符',
+        notOnPlan: c => c + '不在本座位表內', notFound:'座位表上查無此人', maybe:'座位可能是：',
+        est:'※ 此座位為推測', diff:'※ 姓名與座位表有一字不同',
+        ttTitle:'考試時間表', ttSub:'115學年度秋季班第1學期期中考', days:[['10/27','星期二'],['10/28','星期三'],['10/30','星期五']],
+        bell:'預備鈴響（持應試有效證件正本入場）', p1:'第一節', p2:'第二節',
+        s1:['國文','英文','數學'], s2:[['地理','物理'],['歷史','化學'],['公憲','生物']],
+        rule:(a,b) => a + ' 截止入場　' + b + ' 始可離場', pm:'下午停課',
+        gateH:'注意事項', agree:'同意', submit:'送出', gateNote:'使用次數會匿名統計，不會記錄你的姓名或學號。',
+        busy:'查詢中…', server:'系統忙碌，請稍後再試一次',
+        seat:'座位', flag:'升旗台', admin:'行政大樓', L:'樂群樓', R:'敬業樓', classroom:'教室' },
+  en: { title:'Midterm Seat Lookup', id:'Student ID', name:'Name (in Chinese)', go:'Search', toggle:'中文', toggleLabel:'切換成中文',
+        foot:'For reference only. Check the official seating plan at the Administration Building (行政大樓).', room:'Room', door:'Front door', board:'Board', mine:'Your seat',
+        badId:'Student ID must be 9 digits', noId:'Student ID not found', shortName:'Enter your full name', mismatch:'Student ID and name don’t match',
+        notOnPlan: c => c + ' isn’t on this seating plan', notFound:'Not found on the seating plan', maybe:'Your seat is one of:',
+        est:'※ Estimated seat', diff:'※ One character differs from the seating plan',
+        ttTitle:'Exam timetable', ttSub:'Fall 2026 midterm', days:[['Oct 27','Tue'],['Oct 28','Wed'],['Oct 30','Fri']],
+        bell:'Warning bell — bring your original, valid ID', p1:'Period 1', p2:'Period 2',
+        s1:['Chinese','English','Math'], s2:[['Geography','Physics'],['History','Chemistry'],['Civics','Biology']],
+        rule:(a,b) => 'No entry after ' + a + '　Earliest exit ' + b, pm:'No classes in the afternoon',
+        gateH:'Notice', agree:'I agree', submit:'Submit', gateNote:'Usage is counted anonymously. Your name and student ID aren’t recorded.',
+        busy:'Searching…', server:'Something went wrong. Please try again.',
+        seat:'Seat', flag:'Flag stage', admin:'Admin Bldg.', L:'Lequn Bldg.', R:'Jingye Bldg.', classroom:'classroom' }
+};
+const NUM = {'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+const cn = s => s === '十' ? 10 : s[0] === '十' ? 10 + NUM[s[1]] : s.length === 3 ? NUM[s[0]] * 10 + NUM[s[2]] : NUM[s];
+function clsLabel(c){
+  if (lang === 'zh') return c;
+  const m = c.match(/^(一組|二組|三組|特輔)(.+)班$/);
+  if (!m) return c;
+  return m[1] === '特輔' ? 'Special Class ' + cn(m[2]) : 'Group ' + NUM[m[1][0]] + ', Class ' + cn(m[2]);
+}
+
+let lang = 'zh', last = null;
+try { if (localStorage.getItem('seat-lang') === 'en') lang = 'en'; } catch (e) {}
+
+function render(){
+  if (!last) { out.innerHTML = ''; return; }
+  const s = T[lang];
+  if (last.type === 'err') {
+    const m = last.key === 'notOnPlan' ? s.notOnPlan(clsLabel(last.cls)) : s[last.key];
+    out.innerHTML = '<div class="msg">' + m + (last.opts ? '<ul>' + last.opts.map(o =>
+      '<li>' + (lang === 'zh' ? o[0] + ' 試場　' : 'Room ' + o[0] + '　') + o[1] + '</li>').join('') + '</ul>' : '') + '</div>';
+    return;
+  }
+  const { name, cls, room, seat, kind } = last;
+  const note = kind === 1 || kind === 2 ? '<p class="note">' + s.est + '</p>' : kind === 3 ? '<p class="note">' + s.diff + '</p>' : '';
+  const roomHtml = lang === 'zh' ? room + '<small>' + s.room + '</small>' : '<small class="pre">' + s.room + '</small>' + room;
+  out.innerHTML =
+    '<p class="who"><strong>' + esc(name) + '</strong>　' + clsLabel(cls) + '</p>' +
+    '<div class="big"><div class="room">' + roomHtml + '</div><div class="loc">' + roomWhere(room) + '</div></div>' +
+    campusMap(room) +
+    '<div class="big seatrow"><div class="lbl">' + s.seat + '</div><div class="seat">' + seat + '</div></div>' +
+    note + seatMap(room, seat);
+}
+
+function renderTT(){
+  const s = T[lang];
+  const head = '<tr><th class="t"></th>' + s.days.map(d => '<th>' + d[0] + '<small>' + d[1] + '</small></th>').join('') + '</tr>';
+  const bell = time => '<tr class="bell"><td>' + time + '</td><td colspan="3">' + s.bell + '</td></tr>';
+  const per = (name, time, subs) => '<tr class="per"><td class="t"><b>' + name + '</b>' + time + '</td>' +
+    subs.map(x => '<td>' + (Array.isArray(x) ? x.join('<br>') : x) + '</td>').join('') + '</tr>';
+  const rule = (a, b) => '<tr class="rule"><td></td><td colspan="3">' + s.rule(a, b) + '</td></tr>';
+  document.getElementById('tt').innerHTML =
+    '<h2 id="tt-h">' + s.ttTitle + '</h2><p class="sub">' + s.ttSub + '</p>' +
+    '<table><thead>' + head + '</thead><tbody>' +
+    bell('08:25') + per(s.p1, '08:30–09:40', s.s1) + rule('08:45', '09:10') +
+    bell('10:05') + per(s.p2, '10:10–11:20', s.s2) + rule('10:25', '10:50') +
+    '<tr class="pm"><td colspan="4">' + s.pm + '</td></tr></tbody></table>';
+}
+function applyLang(){
+  const s = T[lang];
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  document.title = s.title;
+  for (const k of ['title','id','name','foot']) document.getElementById('t-' + k).textContent = s[k];
+  for (const id of ['lang','g-lang']) { const b = document.getElementById(id); b.textContent = s.toggle; b.setAttribute('aria-label', s.toggleLabel); }
+  document.getElementById('g-h').textContent = s.gateH;
+  document.getElementById('g-text').textContent = s.foot;
+  document.getElementById('g-agree-t').textContent = s.agree;
+  document.getElementById('g-go').textContent = s.submit;
+  document.getElementById('g-note').textContent = s.gateNote;
+  if (!busy) document.getElementById('t-go').textContent = s.go;
+  renderTT();
+  render();
+}
+const toggleLang = () => {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  try { localStorage.setItem('seat-lang', lang); } catch (e) {}
+  applyLang();
+};
+document.getElementById('lang').addEventListener('click', toggleLang);
+document.getElementById('g-lang').addEventListener('click', toggleLang);
+// notice shown every time the page opens; the search page unlocks after agreeing
+const agree = document.getElementById('g-agree'), go = document.getElementById('g-go');
+agree.addEventListener('change', () => { go.disabled = !agree.checked; });
+document.getElementById('g-form').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!agree.checked) return;
+  document.getElementById('gate').hidden = true;
+  document.querySelector('main').inert = false;
+  document.getElementById('id').focus();
+});
+const error = (key, extra) => { last = Object.assign({ type:'err', key }, extra || {}); render(); };
+
+
+// 試場分配圖: each building drawn as three 3×3 blocks, top to bottom; numbers are 試場, strings are other rooms
+const CAMPUS = {
+  L: [ [['B333','B332','B331'],[35,34,33],[32,31,30]],
+       [['B233','B232','B231'],['B223','B222','B221'],[29,28,27]],
+       [['B133',26,25],[24,23,22],[21,20,19]] ],
+  R: [ [['A331','A332','A333'],['A321','A322','A323'],[16,17,18]],
+       [['A231','A232','A233'],[13,14,15],[10,11,12]],
+       [[7,8,9],[4,5,6],[1,2,3]] ]
+};
+const WHERE = {18:'遠距教室',19:'二組一班',20:'二組二班',21:'二組三班',22:'二組四班',23:'二組五班',24:'二組六班',25:'二組七班',
+  26:'二組八班',27:'二組九班',28:'二組十班',29:'二組十一班',30:'二組十二班',31:'三組一班',32:'三組二班',33:'二組十三班',34:'三組三班',35:'三組四班'};
+const CNUM = ['','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七'];
+for (let i = 1; i <= 17; i++) WHERE[i] = '一組' + CNUM[i] + '班';
+// rows inside each block are floors: top 3F, middle 2F, bottom 1F
+function floorOf(room){
+  for (const k of ['L','R']) for (const blk of CAMPUS[k]) for (let i = 0; i < 3; i++) if (blk[i].includes(room)) return 3 - i;
+  return 0;
+}
+function roomWhere(room){
+  const s = T[lang], b = room <= 18 ? 'R' : 'L', w = WHERE[room], f = floorOf(room);
+  if (lang === 'zh') return s[b] + ' ' + f + '樓　' + (w.endsWith('班') ? w + s.classroom : w);
+  return s[b].replace('Bldg.', 'Building') + ' ' + f + 'F, ' + (w.endsWith('班') ? clsLabel(w) + ' ' + s.classroom : 'Distance Learning Room');
+}
+function campusMap(room){
+  const s = T[lang];
+  const cell = v => typeof v === 'number'
+    ? '<div class="rm' + (v === room ? ' me' : '') + '"' + (v === room ? ' aria-label="' + v + ' ' + s.room + '"' : ' aria-hidden="true"') + '>' + v + '</div>'
+    : '<div class="rm x" aria-hidden="true">' + v + '</div>';
+  const col = k => '<div class="bldg ' + (k === 'L' ? 'l' : 'r') + '"><div class="bname">' + s[k] + '</div>' + CAMPUS[k].map(blk =>
+    '<div class="blk">' + blk.map((row, i) => {
+      const fl = '<div class="fl' + (row.includes(room) ? ' on' : '') + '" aria-hidden="true">' + (3 - i) + 'F</div>';
+      const cells = row.map(cell).join('');
+      return k === 'L' ? fl + cells : cells + fl;
+    }).join('') + '</div>').join('') + '</div>';
+  return '<div class="campus">' + col('L') +
+    '<div class="mid" aria-hidden="true"><div>' + s.flag + '</div><div class="yard"></div><div class="admin">' + s.admin + '</div></div>' +
+    col('R') + '</div>';
+}
+function seatMap(room, me){
+  const [nc, nr] = dims(room), empty = EMPTY[room] || [], s = T[lang];
+  let cells = '';
+  for (let r = nr; r >= 1; r--) for (let c = nc; c >= 1; c--) {
+    const code = String(c).padStart(2,'0') + String(r).padStart(2,'0');
+    const k = code === me ? 'b me' : empty.includes(code) ? 'b empty' : 'b';
+    cells += '<div class="' + k + '"' + (code === me ? ' aria-label="' + s.mine + ' ' + code + '"' : ' aria-hidden="true"') + '>' + code + '</div>';
+  }
+  return '<div class="grid" style="grid-template-columns:repeat(' + nc + ',1fr)">' + cells +
+    '</div><div class="front"><span class="door">' + s.door + '</span><div class="board">' + s.board + '</div></div>';
+}
+function showSeat(name, cls, room, seat, kind){ last = { type:'seat', name, cls, room, seat, kind }; render(); }
+
+let busy = false;
+function setBusy(on){
+  busy = on;
+  const b = document.getElementById('t-go');
+  b.disabled = on;
+  b.textContent = on ? T[lang].busy : T[lang].go;
+}
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  if (busy) return;
+  const id = digits(document.getElementById('id').value);
+  const name = document.getElementById('name').value.trim();
+  if (id.length !== 9) return error('badId');
+  if (Array.from(name.replace(/\s/g, '')).length < 2) return error('shortName');
+  setBusy(true);
+  google.script.run
+    .withSuccessHandler(res => {
+      setBusy(false);
+      if (res && res.type === 'seat') return showSeat(res.name, res.cls, res.room, res.seat, res.kind);
+      error(res && res.key ? res.key : 'server', { cls: res && res.cls, opts: res && res.opts });
+    })
+    .withFailureHandler(() => { setBusy(false); error('server'); })
+    .lookup(id, name, { lang: lang, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) });
+});
+applyLang();
+agree.focus();
+</script>
+</body>
+</html>

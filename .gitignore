@@ -1,0 +1,11 @@
+# Real student data (full names + student IDs) — never commit to a public repo
+apps-script/Data.gs
+data/
+legacy/
+source/*.pdf
+
+# clasp / local
+.clasp.json
+.clasprc.json
+node_modules/
+tests/*.png
