@@ -1,24 +1,37 @@
 /**
- * 期中考座位查詢 — Google Apps Script 版
+ * 考試座位查詢 — Google Apps Script 版（V2：所有內容都來自試算表）
  *
- * 這個專案綁定在一份 Google 試算表上：
- *   學生資料  每位學生一列（學號、全名、試場、座位…），只有你看得到
- *   紀錄      每次查詢自動加一列（匿名），用來證明有多少人在用
- *   統計      用公式自動算出總次數、不重複學生、每日次數…
+ * 這個專案綁定在一份 Google 試算表上，網頁上的東西全部從這些分頁讀：
+ *   學生資料    每位學生一列（學號、姓名、試場、座位…），只有你看得到
+ *   設定        考試名稱、副標題、公告地點、開放查詢、查詢開始／結束
+ *   考程        考試時間表（中文），照網頁上的樣子排
+ *   考程(英文)  考試時間表（英文）
+ *   試場        每個試場在哪間教室、幾欄幾列、哪些位子是空的
+ *   紀錄        每次查詢自動加一列（匿名），用來證明有多少人在用
+ *   統計        用公式自動算出總次數、不重複學生、每日次數…
  *
- * 網頁（index.html）只會拿到「查詢結果」，拿不到任何其他同學的資料。
- * 第一次使用：在上方選 setup → 執行，之後部署成網頁應用程式。
+ * 換下一次考試：只要改試算表，不用改程式、不用重新部署。
+ * 網頁只會拿到「查詢結果」和公開的考試資訊，拿不到任何其他同學的資料。
  */
 
 const DATA_SHEET = '學生資料';
 const LOG_SHEET = '紀錄';
 const STATS_SHEET = '統計';
+const SETTINGS_SHEET = '設定';
+const TT_SHEET = '考程';
+const TT_EN_SHEET = '考程(英文)';
+const ROOM_SHEET = '試場';
+const TZ = 'Asia/Taipei';
 
 /* ============================== 網頁 ============================== */
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('期中考座位查詢')
+  const cfg = publicConfig_();
+  const t = HtmlService.createTemplateFromFile('index');
+  // 只放公開資訊（標題、考程、試場配置），沒有任何學生資料
+  t.cfgJson = JSON.stringify(cfg).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return t.evaluate()
+    .setTitle((cfg.title || '考試') + '座位查詢')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }
 
@@ -32,6 +45,7 @@ function lookup(rawId, rawName, meta) {
   const name = norm_(rawName);
   let res;
   try {
+    if (openState_(settings_()).state !== 'open') return { type: 'err', key: 'closed' };
     res = id.length !== 9 ? { type: 'err', key: 'badId' } : decide_(getRow_(id), name);
   } catch (e) {
     console.error(e);
@@ -39,6 +53,102 @@ function lookup(rawId, rawName, meta) {
   }
   logLookup_(id, res, meta || {});
   return res;
+}
+
+/* ============================== 試算表上的設定 ============================== */
+
+/** 設定分頁 → {項目: 值}（值去掉前後空白；日期格保留成 Date） */
+function settings_() {
+  const sh = ss_().getSheetByName(SETTINGS_SHEET);
+  const out = {};
+  if (!sh || sh.getLastRow() < 1) return out;
+  const n = sh.getLastRow();
+  const vals = sh.getRange(1, 1, n, 2).getValues();
+  const disp = sh.getRange(1, 1, n, 2).getDisplayValues();
+  for (let i = 0; i < n; i++) {
+    const k = String(disp[i][0]).trim();
+    if (!k) continue;
+    const v = vals[i][1];
+    out[k] = v instanceof Date ? v : String(disp[i][1]).trim();
+  }
+  return out;
+}
+
+/** 「2026/12/20 18:00」（台灣時間）或試算表的日期格 → Date；空白或看不懂 → null */
+function parseTime_(v) {
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  const s = toDigitsKeep_(String(v || '')).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})(?:\D+(\d{1,2})[:：](\d{2}))?/);
+  let y, mo, d;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else {
+    m = s.match(/^(\d{1,2})\D+(\d{1,2})\D+(\d{4})(?:\D+(\d{1,2})[:：](\d{2}))?/);   // 12/20/2026 18:00
+    if (!m) return null;
+    mo = +m[1]; d = +m[2]; y = +m[3];
+  }
+  const h = m[4] ? +m[4] : 0, mi = m[5] ? +m[5] : 0;
+  return new Date(Date.UTC(y, mo - 1, d, h - 8, mi));   // 台灣 = UTC+8
+}
+
+/** 現在能不能查：open / closed（開放查詢 = 否）/ notYet / ended */
+function openState_(set, now) {
+  now = now || new Date();
+  if (/^(否|no|n|false|關|關閉)$/i.test(String(set['開放查詢'] || '').trim())) return { state: 'closed' };
+  const start = parseTime_(set['查詢開始']), end = parseTime_(set['查詢結束']);
+  const fmt = d => d ? Utilities.formatDate(d, TZ, 'yyyy/MM/dd HH:mm') : '';
+  if (start && now < start) return { state: 'notYet', start: fmt(start) };
+  if (end && now >= end) return { state: 'ended', end: fmt(end) };
+  return { state: 'open' };
+}
+
+/** 一個分頁的顯示值，去掉後面全空的列和欄 */
+function table_(name) {
+  const sh = ss_().getSheetByName(name);
+  if (!sh || sh.getLastRow() < 1 || sh.getLastColumn() < 1) return [];
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues()
+    .map(r => r.map(x => String(x).replace(/\r/g, '').trim()));
+  while (v.length && v[v.length - 1].every(x => !x)) v.pop();
+  let w = 0;
+  v.forEach(r => r.forEach((x, j) => { if (x) w = Math.max(w, j + 1); }));
+  return v.map(r => r.slice(0, w));
+}
+
+/** 試場分頁 → {試場號碼: {name, nameEn, cols, rows, empty:[...]}}（用標題找欄） */
+function rooms_() {
+  const t = table_(ROOM_SHEET);
+  const out = {};
+  if (t.length < 2) return out;
+  const h = t[0];
+  const col = k => h.indexOf(k);
+  const c = { room: col('試場'), name: col('教室'), en: col('教室(英文)'), cols: col('欄數'), rows: col('列數'), empty: col('空位') };
+  if (c.room < 0) return out;
+  t.slice(1).forEach(r => {
+    const n = Number(toDigits_(r[c.room]));
+    if (!n) return;
+    out[n] = {
+      name: c.name >= 0 ? r[c.name] || '' : '',
+      nameEn: c.en >= 0 ? r[c.en] || '' : '',
+      cols: c.cols >= 0 ? Number(toDigits_(r[c.cols])) || 0 : 0,
+      rows: c.rows >= 0 ? Number(toDigits_(r[c.rows])) || 0 : 0,
+      empty: c.empty >= 0 ? splitList_(r[c.empty]).map(pad4_) : []
+    };
+  });
+  return out;
+}
+
+/** 給網頁的公開資訊（不含任何學生資料） */
+function publicConfig_() {
+  const set = settings_();
+  const s = k => (set[k] instanceof Date ? '' : set[k]) || '';
+  return {
+    title: s('考試名稱'), titleEn: s('考試名稱(英文)'),
+    sub: s('副標題'), subEn: s('副標題(英文)'),
+    place: s('公告地點'), placeEn: s('公告地點(英文)'),
+    open: openState_(set),
+    tt: { zh: table_(TT_SHEET), en: table_(TT_EN_SHEET) },
+    rooms: rooms_()
+  };
 }
 
 /* ============================== 查詢邏輯 ============================== */
@@ -145,31 +255,56 @@ function setup() {
   ss.setSpreadsheetTimeZone('Asia/Taipei');
   salt_();
 
-  // 1. 學生資料（已經有就不覆蓋，保留你改過的內容）
+  // 1. 學生資料（已經有就不覆蓋；沒有就建一個空的，只有標題列，資料請自己貼進去）
+  const HEAD = ['學號', '姓名', '班級', '試場', '座位', '狀態', '名單姓名', '其他寫法', '備註'];
   let data = ss.getSheetByName(DATA_SHEET);
   if (!data) {
     const first = ss.getSheets()[0];
     data = first.getLastRow() === 0 ? first.setName(DATA_SHEET) : ss.insertSheet(DATA_SHEET, 0);
-    if (typeof STUDENT_DATA === 'undefined') throw new Error('找不到 Data.gs 裡的 STUDENT_DATA');
-    const rows = STUDENT_DATA.length, cols = STUDENT_DATA[0].length;
-    const rng = data.getRange(1, 1, rows, cols);
-    rng.setNumberFormat('@');                      // 全部當文字，座位 0104 才不會變成 104
-    rng.setValues(STUDENT_DATA.map(r => r.map(v => String(v))));
-    data.getRange(1, 1, 1, cols).setFontWeight('bold').setBackground('#000000').setFontColor('#ffffff');
+    const cols = HEAD.length;
+    data.getRange(1, 1, 1000, cols).setNumberFormat('@');   // 全部當文字，座位 0104 才不會變成 104
+    data.getRange(1, 1, 1, cols).setValues([HEAD])
+      .setFontWeight('bold').setBackground('#000000').setFontColor('#ffffff');
     data.setFrozenRows(1);
     data.setColumnWidths(1, cols, 110);
     data.setColumnWidth(cols, 360);
-    const stCol = columnLetter_(STUDENT_DATA[0].indexOf('狀態') + 1);
+    const stCol = columnLetter_(HEAD.indexOf('狀態') + 1);
     const rule = SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied('=AND($' + stCol + '2<>"",$' + stCol + '2<>"已確認",$' + stCol + '2<>"特輔班")')
       .setBackground('#FFF2CC')
       .setRanges([data.getRange(2, 1, Math.max(data.getMaxRows() - 1, 1), cols)])
       .build();
     data.setConditionalFormatRules([rule]);
-    console.log('已寫入學生資料：' + (rows - 1) + ' 位');
+    console.log('已建立空的「' + DATA_SHEET + '」，請把學生資料貼進去（座位欄要是文字）');
   } else {
     console.log('「' + DATA_SHEET + '」已存在，沒有覆蓋');
   }
+
+  // 1b. 設定、試場、考程（沒有才建，已經有就不動）
+  if (!ss.getSheetByName(SETTINGS_SHEET)) {
+    const sh = ss.insertSheet(SETTINGS_SHEET);
+    sh.getRange(1, 1, 10, 3).setValues([
+      ['項目', '值', '說明'],
+      ['考試名稱', '期末考', '網頁標題 = 考試名稱 + 「座位查詢」'],
+      ['考試名稱(英文)', 'Final Exam', '英文標題 = 這一格 + 「Seat Lookup」'],
+      ['副標題', '', '考試時間表下面的小字'],
+      ['副標題(英文)', '', ''],
+      ['公告地點', '行政大樓', '「正確座位請以＿＿公告的座位表為準」'],
+      ['公告地點(英文)', 'the Administration Building (行政大樓)', '「Check the official seating plan at ＿＿.」'],
+      ['開放查詢', '否', '填「否」網頁就只顯示「目前沒有開放查詢」'],
+      ['查詢開始', '', '空白 = 現在就開放。格式：2026/12/20 18:00（台灣時間）'],
+      ['查詢結束', '', '空白 = 一直開放。時間到網頁自動關閉，例如 2027/01/09 00:00']
+    ]);
+    sh.getRange(1, 1, 1, 3).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  if (!ss.getSheetByName(ROOM_SHEET)) {
+    const sh = ss.insertSheet(ROOM_SHEET);
+    sh.getRange(1, 1, 200, 6).setNumberFormat('@');
+    sh.getRange(1, 1, 1, 6).setValues([['試場', '教室', '教室(英文)', '欄數', '列數', '空位']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  [TT_SHEET, TT_EN_SHEET].forEach(n => { if (!ss.getSheetByName(n)) ss.insertSheet(n); });
 
   // 2. 紀錄
   let log = ss.getSheetByName(LOG_SHEET);
@@ -187,13 +322,14 @@ function setup() {
   st.clear();
   const head = data.getRange(1, 1, 1, data.getLastColumn()).getDisplayValues()[0];
   const stc = columnLetter_(head.indexOf('狀態') + 1);
+  const nmc = columnLetter_(head.indexOf('姓名') + 1);   // 用姓名欄算人數（有些人可能還沒有學號）
   const L = "'" + LOG_SHEET + "'!", D = "'" + DATA_SHEET + "'!";
   st.getRange('A1').setValue('使用統計（自動更新）').setFontWeight('bold').setFontSize(14);
   st.getRange('A3:B10').setValues([
     ['總查詢次數', '=COUNTA(' + L + 'A2:A)'],
     ['成功找到座位', '=COUNTIF(' + L + 'B2:B,"找到座位")'],
     ['不重複學生（找到座位）', '=IFERROR(COUNTUNIQUE(FILTER(' + L + 'E2:E,' + L + 'B2:B="找到座位")),0)'],
-    ['座位表上的學生總數', '=COUNTA(' + D + 'A2:A)-COUNTIF(' + D + stc + '2:' + stc + ',"特輔班")'],
+    ['座位表上的學生總數', '=COUNTA(' + D + nmc + '2:' + nmc + ')-COUNTIF(' + D + stc + '2:' + stc + ',"特輔班")'],
     ['已使用的學生比例', '=IFERROR(B5/B6,0)'],
     ['成功率', '=IFERROR(B4/B3,0)'],
     ['第一次查詢', '=IF(B3=0,"",MIN(' + L + 'A2:A))'],
@@ -217,9 +353,11 @@ function setup() {
   st.setColumnWidth(10, 120);
 
   // 4. 測試：用第一位學生查一次（不寫入紀錄）
-  const sample = getRow_(String(data.getRange(2, head.indexOf('學號') + 1).getDisplayValue()));
-  console.log('測試查詢：' + JSON.stringify(decide_(sample, norm_(sample['姓名']))));
-  console.log('完成！接著按「部署 → 新增部署作業 → 網頁應用程式」。');
+  const sampleId = data.getLastRow() >= 2 ? String(data.getRange(2, head.indexOf('學號') + 1).getDisplayValue()) : '';
+  const sample = sampleId ? getRow_(sampleId) : null;
+  if (sample) console.log('測試查詢：' + JSON.stringify(decide_(sample, norm_(sample['姓名']))));
+  console.log('網頁目前狀態：' + JSON.stringify(openState_(settings_())));
+  console.log('完成！');
 }
 
 /** 試算表上方會多一個選單，可以重新建立統計 */
@@ -235,6 +373,10 @@ function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
 function toDigits_(s) {
   return String(s || '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
+}
+
+function toDigitsKeep_(s) {
+  return String(s || '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0));
 }
 
 /** 去空白、簡體/異體字轉成座位表用的繁體 */

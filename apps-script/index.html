@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>期中考座位查詢</title>
+<title>座位查詢</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
@@ -94,6 +94,7 @@ html[lang=en] .bname{letter-spacing:.06em}
 .tt tr.per td{border-top:1px solid var(--hair);font-size:.95rem;font-weight:500;line-height:1.5}
 .tt tr.per td.t{font-weight:400;font-size:.72rem}
 .tt tr.rule td{font-size:.7rem;color:var(--muted);padding:0 4px 10px;font-variant-numeric:tabular-nums}
+.tt tr.span td{font-size:.8rem;color:var(--muted);border-top:1px solid var(--hair);padding:8px 4px}
 .tt tr.pm td{border-top:1px solid var(--fg);font-size:.8rem;letter-spacing:.1em;padding:10px 4px}
 .gate{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;
   padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(24px + env(safe-area-inset-bottom,0px))}
@@ -122,14 +123,14 @@ footer{margin-top:auto;padding-top:48px;font-size:.75rem;color:var(--muted);text
   <form class="box" id="g-form">
     <button type="button" class="lang" id="g-lang">EN</button>
     <h2 id="g-h">注意事項</h2>
-    <p id="g-text">僅供參考，正確座位請以行政大樓公告的座位表為準。</p>
+    <p id="g-text"></p>
     <p class="gnote" id="g-note"></p>
     <label class="agree"><input type="checkbox" id="g-agree"><span id="g-agree-t">同意</span></label>
     <button type="submit" class="go" id="g-go" disabled>送出</button>
   </form>
 </div>
 <main inert>
-  <header><h1 id="t-title">期中考座位查詢</h1><button type="button" class="lang" id="lang" aria-label="Switch to English">EN</button></header>
+  <header><h1 id="t-title">座位查詢</h1><button type="button" class="lang" id="lang" aria-label="Switch to English">EN</button></header>
   <form id="f" autocomplete="off" novalidate>
     <label class="field"><span id="t-id">學號</span><input id="id" inputmode="numeric" maxlength="12" required></label>
     <label class="field"><span id="t-name">姓名</span><input id="name" required></label>
@@ -137,39 +138,37 @@ footer{margin-top:auto;padding-top:48px;font-size:.75rem;color:var(--muted);text
   </form>
   <div id="out" aria-live="polite"></div>
   <section class="tt" id="tt" aria-labelledby="tt-h"></section>
-  <footer id="t-foot">僅供參考，正確座位請以行政大樓公告的座位表為準。</footer>
+  <footer id="t-foot"></footer>
 </main>
 <script>
-const EMPTY = {1:['0206'],33:['0206','0106'],34:['0206','0106','0205','0105'],35:['0205','0105','0104']};
-const dims = r => r <= 31 ? [6,6] : r <= 34 ? [5,6] : [5,5];
+// 公開的考試資訊，由 Code.gs 從試算表（設定、考程、考程(英文)、試場）放進來。沒有任何學生資料。
+const CFG = <?!= cfgJson ?>;
 const digits = s => s.replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
-const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const out = document.getElementById('out');
 const T = {
-  zh: { title:'期中考座位查詢', id:'學號', name:'姓名', go:'查詢', toggle:'EN', toggleLabel:'Switch to English',
-        foot:'僅供參考，正確座位請以行政大樓公告的座位表為準。', room:'試場', door:'前門', board:'黑板', mine:'你的座位',
+  zh: { title: () => (CFG.title || '') + '座位查詢', id:'學號', name:'姓名', go:'查詢', toggle:'EN', toggleLabel:'Switch to English',
+        foot: () => '僅供參考，正確座位請以' + (CFG.place || '') + '公告的座位表為準。',
+        room:'試場', door:'前門', board:'黑板', mine:'你的座位',
         badId:'學號應為 9 位數字', noId:'查無此學號', shortName:'請輸入完整姓名', mismatch:'學號與姓名不符',
         notOnPlan: c => c + '不在本座位表內', notFound:'座位表上查無此人', maybe:'座位可能是：',
         est:'※ 此座位為推測', diff:'※ 姓名與座位表有一字不同',
-        ttTitle:'考試時間表', ttSub:'115學年度秋季班第1學期期中考', days:[['10/27','星期二'],['10/28','星期三'],['10/30','星期五']],
-        bell:'預備鈴響（持應試有效證件正本入場）', p1:'第一節', p2:'第二節',
-        s1:['國文','英文','數學'], s2:[['地理','物理'],['歷史','化學'],['公憲','生物']],
-        rule:(a,b) => a + ' 截止入場　' + b + ' 始可離場', pm:'下午停課',
+        ttTitle:'考試時間表', ttSub: () => CFG.sub || '',
+        closed:'目前沒有開放查詢', notYet: t => '查詢將於 ' + t + '（台灣時間）開放', ended:'本次考試的座位查詢已結束',
         gateH:'注意事項', agree:'同意', submit:'送出', gateNote:'使用次數會匿名統計，不會記錄你的姓名或學號。',
         busy:'查詢中…', server:'系統忙碌，請稍後再試一次',
-        seat:'座位', flag:'升旗台', admin:'行政大樓', L:'樂群樓', R:'敬業樓', classroom:'教室' },
-  en: { title:'Midterm Seat Lookup', id:'Student ID', name:'Name (in Chinese)', go:'Search', toggle:'中文', toggleLabel:'切換成中文',
-        foot:'For reference only. Check the official seating plan at the Administration Building (行政大樓).', room:'Room', door:'Front door', board:'Board', mine:'Your seat',
+        seat:'座位', flag:'升旗台', admin:'行政大樓', L:'樂群樓', R:'敬業樓', classroom:'教室', fl: f => f + '樓' },
+  en: { title: () => (CFG.titleEn || 'Exam') + ' Seat Lookup', id:'Student ID', name:'Name (in Chinese)', go:'Search', toggle:'中文', toggleLabel:'切換成中文',
+        foot: () => 'For reference only. Check the official seating plan' + (CFG.placeEn ? ' at ' + CFG.placeEn : '') + '.',
+        room:'Room', door:'Front door', board:'Board', mine:'Your seat',
         badId:'Student ID must be 9 digits', noId:'Student ID not found', shortName:'Enter your full name', mismatch:'Student ID and name don’t match',
         notOnPlan: c => c + ' isn’t on this seating plan', notFound:'Not found on the seating plan', maybe:'Your seat is one of:',
         est:'※ Estimated seat', diff:'※ One character differs from the seating plan',
-        ttTitle:'Exam timetable', ttSub:'Fall 2026 midterm', days:[['Oct 27','Tue'],['Oct 28','Wed'],['Oct 30','Fri']],
-        bell:'Warning bell — bring your original, valid ID', p1:'Period 1', p2:'Period 2',
-        s1:['Chinese','English','Math'], s2:[['Geography','Physics'],['History','Chemistry'],['Civics','Biology']],
-        rule:(a,b) => 'No entry after ' + a + '　Earliest exit ' + b, pm:'No classes in the afternoon',
+        ttTitle:'Exam timetable', ttSub: () => CFG.subEn || CFG.sub || '',
+        closed:'Seat lookup isn’t open right now.', notYet: t => 'Seat lookup opens ' + t + ' (Taiwan time).', ended:'Seat lookup for this exam has closed.',
         gateH:'Notice', agree:'I agree', submit:'Submit', gateNote:'Usage is counted anonymously. Your name and student ID aren’t recorded.',
         busy:'Searching…', server:'Something went wrong. Please try again.',
-        seat:'Seat', flag:'Flag stage', admin:'Admin Bldg.', L:'Lequn Bldg.', R:'Jingye Bldg.', classroom:'classroom' }
+        seat:'Seat', flag:'Flag stage', admin:'Admin Bldg.', L:'Lequn Bldg.', R:'Jingye Bldg.', classroom:'classroom', fl: f => f + 'F' }
 };
 const NUM = {'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
 const cn = s => s === '十' ? 10 : s[0] === '十' ? 10 + NUM[s[1]] : s.length === 3 ? NUM[s[0]] * 10 + NUM[s[2]] : NUM[s];
@@ -182,49 +181,68 @@ function clsLabel(c){
 
 let lang = 'zh', last = null;
 try { if (localStorage.getItem('seat-lang') === 'en') lang = 'en'; } catch (e) {}
+const isOpen = CFG.open && CFG.open.state === 'open';
 
 function render(){
-  if (!last) { out.innerHTML = ''; return; }
   const s = T[lang];
+  if (!isOpen) {
+    const o = CFG.open || {};
+    out.innerHTML = '<div class="msg">' + esc(o.state === 'notYet' ? s.notYet(o.start) : o.state === 'ended' ? s.ended : s.closed) + '</div>';
+    return;
+  }
+  if (!last) { out.innerHTML = ''; return; }
   if (last.type === 'err') {
-    const m = last.key === 'notOnPlan' ? s.notOnPlan(clsLabel(last.cls)) : s[last.key];
-    out.innerHTML = '<div class="msg">' + m + (last.opts ? '<ul>' + last.opts.map(o =>
-      '<li>' + (lang === 'zh' ? o[0] + ' 試場　' : 'Room ' + o[0] + '　') + o[1] + '</li>').join('') + '</ul>' : '') + '</div>';
+    const m = last.key === 'notOnPlan' ? s.notOnPlan(clsLabel(last.cls || '')) : last.key === 'closed' ? s.closed : (s[last.key] || s.server);
+    out.innerHTML = '<div class="msg">' + esc(m) + (last.opts ? '<ul>' + last.opts.map(o =>
+      '<li>' + esc(lang === 'zh' ? o[0] + ' 試場　' : 'Room ' + o[0] + '　') + esc(o[1]) + '</li>').join('') + '</ul>' : '') + '</div>';
     return;
   }
   const { name, cls, room, seat, kind } = last;
   const note = kind === 1 || kind === 2 ? '<p class="note">' + s.est + '</p>' : kind === 3 ? '<p class="note">' + s.diff + '</p>' : '';
   const roomHtml = lang === 'zh' ? room + '<small>' + s.room + '</small>' : '<small class="pre">' + s.room + '</small>' + room;
   out.innerHTML =
-    '<p class="who"><strong>' + esc(name) + '</strong>　' + clsLabel(cls) + '</p>' +
-    '<div class="big"><div class="room">' + roomHtml + '</div><div class="loc">' + roomWhere(room) + '</div></div>' +
+    '<p class="who"><strong>' + esc(name) + '</strong>　' + esc(clsLabel(cls)) + '</p>' +
+    '<div class="big"><div class="room">' + roomHtml + '</div><div class="loc">' + esc(roomWhere(room)) + '</div></div>' +
     campusMap(room) +
-    '<div class="big seatrow"><div class="lbl">' + s.seat + '</div><div class="seat">' + seat + '</div></div>' +
+    '<div class="big seatrow"><div class="lbl">' + s.seat + '</div><div class="seat">' + esc(seat) + '</div></div>' +
     note + seatMap(room, seat);
 }
 
+// 考程分頁照網頁的樣子畫：第 1 列是日期，之後每列依第一格判斷是哪一種列
 function renderTT(){
-  const s = T[lang];
-  const head = '<tr><th class="t"></th>' + s.days.map(d => '<th>' + d[0] + '<small>' + d[1] + '</small></th>').join('') + '</tr>';
-  const bell = time => '<tr class="bell"><td>' + time + '</td><td colspan="3">' + s.bell + '</td></tr>';
-  const per = (name, time, subs) => '<tr class="per"><td class="t"><b>' + name + '</b>' + time + '</td>' +
-    subs.map(x => '<td>' + (Array.isArray(x) ? x.join('<br>') : x) + '</td>').join('') + '</tr>';
-  const rule = (a, b) => '<tr class="rule"><td></td><td colspan="3">' + s.rule(a, b) + '</td></tr>';
-  document.getElementById('tt').innerHTML =
-    '<h2 id="tt-h">' + s.ttTitle + '</h2><p class="sub">' + s.ttSub + '</p>' +
-    '<table><thead>' + head + '</thead><tbody>' +
-    bell('08:25') + per(s.p1, '08:30–09:40', s.s1) + rule('08:45', '09:10') +
-    bell('10:05') + per(s.p2, '10:10–11:20', s.s2) + rule('10:25', '10:50') +
-    '<tr class="pm"><td colspan="4">' + s.pm + '</td></tr></tbody></table>';
+  const s = T[lang], el = document.getElementById('tt');
+  const rows = (CFG.tt && (CFG.tt[lang].length ? CFG.tt[lang] : CFG.tt.zh)) || [];
+  if (!isOpen || rows.length < 2) { el.hidden = true; return; }
+  el.hidden = false;
+  const n = Math.max(...rows.map(r => r.length));
+  const cell = x => esc(x).replace(/\n/g, '<br>');
+  const day = x => { const m = String(x).match(/^(.*?)\s*[（(](.+?)[)）]\s*$/); return m ? esc(m[1]) + '<small>' + esc(m[2]) + '</small>' : cell(x); };
+  const head = '<tr><th class="t">' + cell(rows[0][0] || '') + '</th>' + rows[0].slice(1).concat(Array(n).fill('')).slice(0, n - 1).map(d => '<th>' + day(d) + '</th>').join('') + '</tr>';
+  const body = rows.slice(1).map(r => {
+    const c = r.concat(Array(n).fill('')).slice(0, n), a = c[0], rest = c.slice(1);
+    const filled = rest.filter(Boolean).length;
+    if (!filled) return a ? '<tr class="pm"><td colspan="' + n + '">' + cell(a) + '</td></tr>' : '';
+    if (filled === 1 && rest[0]) {
+      const cls = /^\d{1,2}[:：]\d{2}$/.test(a) ? 'bell' : a ? 'span' : 'rule';
+      return '<tr class="' + cls + '"><td' + (a ? '' : '') + '>' + cell(a) + '</td><td colspan="' + (n - 1) + '">' + cell(rest[0]) + '</td></tr>';
+    }
+    const m = a.match(/^(.*?)\s*(\d{1,2}[:：]\d{2}.*)$/);   // 「第一節 08:30–09:40」/「Period 1 08:30–09:40」
+    const t = m ? '<b>' + esc(m[1]) + '</b>' + esc(m[2]) : '<b>' + cell(a) + '</b>';
+    return '<tr class="per"><td class="t">' + t + '</td>' + rest.map(x => '<td>' + cell(x) + '</td>').join('') + '</tr>';
+  }).join('');
+  el.innerHTML = '<h2 id="tt-h">' + s.ttTitle + '</h2><p class="sub">' + esc(s.ttSub()) + '</p>' +
+    '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
 }
 function applyLang(){
   const s = T[lang];
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
-  document.title = s.title;
-  for (const k of ['title','id','name','foot']) document.getElementById('t-' + k).textContent = s[k];
+  document.title = s.title();
+  document.getElementById('t-title').textContent = s.title();
+  document.getElementById('t-foot').textContent = s.foot();
+  for (const k of ['id','name']) document.getElementById('t-' + k).textContent = s[k];
   for (const id of ['lang','g-lang']) { const b = document.getElementById(id); b.textContent = s.toggle; b.setAttribute('aria-label', s.toggleLabel); }
   document.getElementById('g-h').textContent = s.gateH;
-  document.getElementById('g-text').textContent = s.foot;
+  document.getElementById('g-text').textContent = s.foot();
   document.getElementById('g-agree-t').textContent = s.agree;
   document.getElementById('g-go').textContent = s.submit;
   document.getElementById('g-note').textContent = s.gateNote;
@@ -241,48 +259,53 @@ document.getElementById('lang').addEventListener('click', toggleLang);
 document.getElementById('g-lang').addEventListener('click', toggleLang);
 // notice shown every time the page opens; the search page unlocks after agreeing
 const agree = document.getElementById('g-agree'), go = document.getElementById('g-go');
+const unlock = () => { document.getElementById('gate').hidden = true; document.querySelector('main').inert = false; };
 agree.addEventListener('change', () => { go.disabled = !agree.checked; });
 document.getElementById('g-form').addEventListener('submit', e => {
   e.preventDefault();
   if (!agree.checked) return;
-  document.getElementById('gate').hidden = true;
-  document.querySelector('main').inert = false;
+  unlock();
   document.getElementById('id').focus();
 });
 const error = (key, extra) => { last = Object.assign({ type:'err', key }, extra || {}); render(); };
 
-
-// 試場分配圖: each building drawn as three 3×3 blocks, top to bottom; numbers are 試場, strings are other rooms
+// 校園教室位置（試場分配圖上教室的實際位置，跟哪次考試無關）。
+// 每棟樓畫成上到下三個 3×3 區塊；每個區塊內三列 = 3F / 2F / 1F。
+// 哪間教室是第幾試場，由試算表「試場」分頁的「教室」欄決定。
 const CAMPUS = {
-  L: [ [['B333','B332','B331'],[35,34,33],[32,31,30]],
-       [['B233','B232','B231'],['B223','B222','B221'],[29,28,27]],
-       [['B133',26,25],[24,23,22],[21,20,19]] ],
-  R: [ [['A331','A332','A333'],['A321','A322','A323'],[16,17,18]],
-       [['A231','A232','A233'],[13,14,15],[10,11,12]],
-       [[7,8,9],[4,5,6],[1,2,3]] ]
+  L: [ [['B333','B332','B331'],['三組四班','三組三班','二組十三班'],['三組二班','三組一班','二組十二班']],
+       [['B233','B232','B231'],['B223','B222','B221'],['二組十一班','二組十班','二組九班']],
+       [['B133','二組八班','二組七班'],['二組六班','二組五班','二組四班'],['二組三班','二組二班','二組一班']] ],
+  R: [ [['A331','A332','A333'],['A321','A322','A323'],['一組十六班','一組十七班','遠距教室']],
+       [['A231','A232','A233'],['一組十三班','一組十四班','一組十五班'],['一組十班','一組十一班','一組十二班']],
+       [['一組七班','一組八班','一組九班'],['一組四班','一組五班','一組六班'],['一組一班','一組二班','一組三班']] ]
 };
-const WHERE = {18:'遠距教室',19:'二組一班',20:'二組二班',21:'二組三班',22:'二組四班',23:'二組五班',24:'二組六班',25:'二組七班',
-  26:'二組八班',27:'二組九班',28:'二組十班',29:'二組十一班',30:'二組十二班',31:'三組一班',32:'三組二班',33:'二組十三班',34:'三組三班',35:'三組四班'};
-const CNUM = ['','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七'];
-for (let i = 1; i <= 17; i++) WHERE[i] = '一組' + CNUM[i] + '班';
-// rows inside each block are floors: top 3F, middle 2F, bottom 1F
-function floorOf(room){
-  for (const k of ['L','R']) for (const blk of CAMPUS[k]) for (let i = 0; i < 3; i++) if (blk[i].includes(room)) return 3 - i;
-  return 0;
+const ROOMS = CFG.rooms || {};
+// 「敬業樓 一組一班」→「一組一班」
+const classroomOf = room => { const r = ROOMS[room]; return r ? String(r.name || '').trim().split(/\s+/).pop() : ''; };
+const roomAt = {};   // 教室 → 試場號碼
+Object.keys(ROOMS).forEach(k => { const c = classroomOf(k); if (c) roomAt[c] = Number(k); });
+function placeOf(classroom){
+  for (const k of ['L','R']) for (const blk of CAMPUS[k]) for (let i = 0; i < 3; i++) if (blk[i].includes(classroom)) return { b: k, f: 3 - i };
+  return null;
 }
 function roomWhere(room){
-  const s = T[lang], b = room <= 18 ? 'R' : 'L', w = WHERE[room], f = floorOf(room);
-  if (lang === 'zh') return s[b] + ' ' + f + '樓　' + (w.endsWith('班') ? w + s.classroom : w);
-  return s[b].replace('Bldg.', 'Building') + ' ' + f + 'F, ' + (w.endsWith('班') ? clsLabel(w) + ' ' + s.classroom : 'Distance Learning Room');
+  const s = T[lang], r = ROOMS[room] || {}, c = classroomOf(room), p = c ? placeOf(c) : null;
+  if (lang === 'en') return (r.nameEn || r.name || '') + (p ? ' · ' + s.fl(p.f) : '');
+  if (!p) return r.name || '';
+  return s[p.b] + ' ' + s.fl(p.f) + '　' + (c.endsWith('班') ? c + s.classroom : c);
 }
 function campusMap(room){
-  const s = T[lang];
-  const cell = v => typeof v === 'number'
-    ? '<div class="rm' + (v === room ? ' me' : '') + '"' + (v === room ? ' aria-label="' + v + ' ' + s.room + '"' : ' aria-hidden="true"') + '>' + v + '</div>'
-    : '<div class="rm x" aria-hidden="true">' + v + '</div>';
+  const s = T[lang], mine = classroomOf(room);
+  if (!mine || !placeOf(mine)) return '';
+  const cell = v => {
+    const n = roomAt[v];
+    if (!n) return '<div class="rm x" aria-hidden="true">' + esc(/^[AB]\d/.test(v) ? v : '') + '</div>';
+    return '<div class="rm' + (n === room ? ' me' : '') + '"' + (n === room ? ' aria-label="' + n + ' ' + s.room + '"' : ' aria-hidden="true"') + '>' + n + '</div>';
+  };
   const col = k => '<div class="bldg ' + (k === 'L' ? 'l' : 'r') + '"><div class="bname">' + s[k] + '</div>' + CAMPUS[k].map(blk =>
     '<div class="blk">' + blk.map((row, i) => {
-      const fl = '<div class="fl' + (row.includes(room) ? ' on' : '') + '" aria-hidden="true">' + (3 - i) + 'F</div>';
+      const fl = '<div class="fl' + (row.includes(mine) ? ' on' : '') + '" aria-hidden="true">' + (3 - i) + 'F</div>';
       const cells = row.map(cell).join('');
       return k === 'L' ? fl + cells : cells + fl;
     }).join('') + '</div>').join('') + '</div>';
@@ -290,11 +313,17 @@ function campusMap(room){
     '<div class="mid" aria-hidden="true"><div>' + s.flag + '</div><div class="yard"></div><div class="admin">' + s.admin + '</div></div>' +
     col('R') + '</div>';
 }
+// 座位圖：欄數、列數、空位都來自「試場」分頁。欄 01 在最右邊、列 01 最靠近黑板（跟公告的座位表一樣）
 function seatMap(room, me){
-  const [nc, nr] = dims(room), empty = EMPTY[room] || [], s = T[lang];
+  const r = ROOMS[room] || {}, s = T[lang];
+  let nc = r.cols || 0, nr = r.rows || 0;
+  const c0 = parseInt(String(me).slice(0, 2), 10) || 0, r0 = parseInt(String(me).slice(2), 10) || 0;
+  if (!nc || !nr) { if (!c0 || !r0) return ''; nc = Math.max(nc, c0, 6); nr = Math.max(nr, r0, 6); }
+  nc = Math.max(nc, c0); nr = Math.max(nr, r0);
+  const empty = r.empty || [];
   let cells = '';
-  for (let r = nr; r >= 1; r--) for (let c = nc; c >= 1; c--) {
-    const code = String(c).padStart(2,'0') + String(r).padStart(2,'0');
+  for (let y = nr; y >= 1; y--) for (let x = nc; x >= 1; x--) {
+    const code = String(x).padStart(2,'0') + String(y).padStart(2,'0');
     const k = code === me ? 'b me' : empty.includes(code) ? 'b empty' : 'b';
     cells += '<div class="' + k + '"' + (code === me ? ' aria-label="' + s.mine + ' ' + code + '"' : ' aria-hidden="true"') + '>' + code + '</div>';
   }
@@ -312,7 +341,7 @@ function setBusy(on){
 }
 document.getElementById('f').addEventListener('submit', e => {
   e.preventDefault();
-  if (busy) return;
+  if (busy || !isOpen) return;
   const id = digits(document.getElementById('id').value);
   const name = document.getElementById('name').value.trim();
   if (id.length !== 9) return error('badId');
@@ -327,8 +356,12 @@ document.getElementById('f').addEventListener('submit', e => {
     .withFailureHandler(() => { setBusy(false); error('server'); })
     .lookup(id, name, { lang: lang, mobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) });
 });
+if (!isOpen) {   // 沒開放：不顯示注意事項和查詢表單，只顯示訊息
+  unlock();
+  document.getElementById('f').hidden = true;
+}
 applyLang();
-agree.focus();
+if (isOpen) agree.focus();
 </script>
 </body>
 </html>

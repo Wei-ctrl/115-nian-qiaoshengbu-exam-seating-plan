@@ -12,6 +12,7 @@ function makeSheet(ss, name){
       setValue(v){ ensure(r,c); sh.grid[r-1][c-1]=v; return R; },
       setFormula(v){ return R.setValue(v); },
       getDisplayValues(){ const o=[]; for(let i=0;i<nr;i++){const row=[]; for(let j=0;j<nc;j++) row.push(String(get(r+i,c+j))); o.push(row);} return o; },
+      getValues(){ const o=[]; for(let i=0;i<nr;i++){const row=[]; for(let j=0;j<nc;j++) row.push(get(r+i,c+j)); o.push(row);} return o; },
       getDisplayValue(){ return String(get(r,c)); },
       setNumberFormat(){ return R; }, setFontWeight(){ return R; }, setBackground(){ return R; },
       setFontColor(){ return R; }, setFontSize(){ return R; },
@@ -61,9 +62,20 @@ function makeGlobals(){
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       getUuid: () => crypto.randomUUID(),
+      formatDate: (d, tz, f) => { const t = new Date(d.getTime() + 8 * 3600e3), p = n => String(n).padStart(2, '0');
+        return t.getUTCFullYear() + '/' + p(t.getUTCMonth() + 1) + '/' + p(t.getUTCDate()) + ' ' + p(t.getUTCHours()) + ':' + p(t.getUTCMinutes()); },
       computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(s, 'utf8').digest()).map(b => b > 127 ? b - 256 : b)
     },
-    HtmlService: { createHtmlOutputFromFile(){ const o = { setTitle(){return o;}, addMetaTag(){return o;} }; return o; } },
+    HtmlService: {
+      createHtmlOutputFromFile(){ const o = { setTitle(){return o;}, addMetaTag(){return o;} }; return o; },
+      // Only supports the <?!= name ?> scriptlets index.html uses
+      createTemplateFromFile(name){
+        const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'apps-script', name + '.html'), 'utf8');
+        const t = { evaluate(){ const html = src.replace(/<\?!=\s*(\w+)\s*\?>/g, (m, k) => t[k]);
+          const o = { html, title: '', setTitle(x){ o.title = x; return o; }, addMetaTag(){ return o; }, getContent(){ return html; } }; return o; } };
+        return t;
+      }
+    },
     console
   };
 }
